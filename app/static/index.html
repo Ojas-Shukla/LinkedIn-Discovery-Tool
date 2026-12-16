@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>School Influencer Discovery</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/">EDXSO <span>DISCOVERY</span></a>
+        <span class="status"><i></i> LinkedIn outreach research</span>
+      </header>
+
+      <section class="hero">
+        <p class="eyebrow">SCHOOL NETWORK INTELLIGENCE</p>
+        <h1>Find the people shaping<br><em>school education.</em></h1>
+        <p class="intro">Start with a topic and authorized LinkedIn post URLs. We’ll gather commenters, connect them to posts, and rank professional relevance.</p>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">01 / SET UP YOUR SEARCH</p>
+            <h2>Discovery inputs</h2>
+          </div>
+          <span class="step-tag">Phrase → comments → ranked people</span>
+        </div>
+        <form id="discovery-form">
+          <label for="phrase">Search phrase</label>
+          <input id="phrase" name="phrase" value="K12 B2B Sales" minlength="2" maxlength="200" required>
+
+          <div class="posts-head">
+            <div>
+              <label>LinkedIn posts <span class="muted">(up to 5)</span></label>
+              <p class="field-help">Add post URLs from an authorized source. Author, date and snippet are optional and must be supplied by you.</p>
+            </div>
+            <button type="button" class="button secondary small" id="add-post">+ Add post</button>
+          </div>
+          <div id="post-list"></div>
+          <div class="options">
+            <label class="inline-label" for="max-comments">Comments per post</label>
+            <select id="max-comments">
+              <option value="50">Up to 50</option>
+              <option value="100" selected>Up to 100</option>
+              <option value="250">Up to 250</option>
+              <option value="500">Up to 500</option>
+            </select>
+            <label class="check-option"><input id="search-profiles" type="checkbox"> Also search profiles by phrase <span>(separate, paid actor run)</span></label>
+          </div>
+          <div class="notice-inline"><strong>Before running:</strong> Apify actors may incur usage charges. Post search is not included; use only data and post URLs you are authorized to access.</div>
+          <div class="form-actions">
+            <button class="button primary" id="run-button" type="submit"><span>Run discovery</span><b>→</b></button>
+            <span id="form-message" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="results" class="results hidden">
+        <div class="results-head">
+          <div>
+            <p class="eyebrow">02 / YOUR RESULTS</p>
+            <h2>People & conversations</h2>
+            <p id="method" class="field-help"></p>
+          </div>
+          <div class="export-actions">
+            <button id="export-csv" class="button secondary" type="button">Export CSV</button>
+            <button id="export-json" class="button secondary" type="button">Export JSON</button>
+          </div>
+        </div>
+        <div id="result-notice" class="notice-inline"></div>
+        <div id="summary" class="summary-grid"></div>
+        <div class="results-columns">
+          <div>
+            <div class="list-heading"><h3>Ranked commenters</h3><span id="commenter-count" class="count"></span></div>
+            <div id="commenters" class="cards"></div>
+          </div>
+          <div>
+            <div class="list-heading"><h3>Source posts</h3><span id="post-count" class="count"></span></div>
+            <div id="posts" class="post-cards"></div>
+            <div id="supplemental-area" class="supplemental hidden">
+              <div class="list-heading"><h3>Phrase profile search</h3><span id="profile-count" class="count"></span></div>
+              <div id="profiles" class="cards"></div>
+              <p class="field-help">These are separate search matches, not commenters on the supplied posts.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <footer>Built for responsible, traceable school-network discovery. Results are not endorsements or outreach consent.</footer>
+    </main>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
