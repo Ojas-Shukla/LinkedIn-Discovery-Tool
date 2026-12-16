@@ -1,5 +1,12 @@
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
+DEFAULT_RANKING_CRITERIA = (
+    "School and education consultants or advisors; current or former principals, "
+    "school directors, school owners, or trustees; education entrepreneurs and "
+    "school-network professionals; professionals who work with multiple schools; "
+    "and people with relationships with school decision-makers."
+)
+
 
 def _linkedin_url(value: HttpUrl) -> HttpUrl:
     if value.scheme != "https" or value.host not in {"linkedin.com", "www.linkedin.com"}:
@@ -18,9 +25,22 @@ class PostInput(BaseModel):
 
 class DiscoveryRequest(BaseModel):
     phrase: str = Field(min_length=2, max_length=200)
+    ranking_criteria: str = Field(
+        default=DEFAULT_RANKING_CRITERIA,
+        min_length=3,
+        max_length=2000,
+    )
     posts: list[PostInput] = Field(min_length=1, max_length=5)
     max_comments_per_post: int = Field(default=100, ge=1, le=1000)
     search_profiles: bool = False
+
+    @field_validator("ranking_criteria")
+    @classmethod
+    def nonblank_ranking_criteria(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Provide the criteria to use when ranking profiles.")
+        return value
 
     @field_validator("posts")
     @classmethod

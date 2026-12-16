@@ -7,7 +7,7 @@ A modular FastAPI MVP for finding commenters on LinkedIn posts and ranking their
 1. Accepts a search phrase and up to five LinkedIn post URLs.
 2. Uses `harvestapi/linkedin-post-comments` once per supplied post to collect commenter names, profile links, and available position details, preserving exact post traceability.
 3. Deduplicates commenters and preserves links from each commenter back to the supplied posts.
-4. Ranks commenter context using Groq as the primary LLM, Gemini as a fallback, or an explicitly labelled local heuristic when neither is configured.
+4. Ranks commenter context against ranking criteria entered by the user, using Groq as the primary LLM, Gemini as a fallback, or an explicitly labelled local text-overlap fallback when neither is configured.
 5. Optionally runs `harvestapi/linkedin-profile-search` for phrase-matched profiles. These are supplemental search results, not commenters from the supplied posts.
 6. Exports commenter rows to CSV or all results (including post metadata) to JSON.
 
@@ -62,11 +62,13 @@ Open http://127.0.0.1:8000. API docs are available at http://127.0.0.1:8000/docs
 }
 ```
 
+`ranking_criteria` is optional and defaults to the assignment's school-ecosystem target groups. The UI pre-fills this same editable value; change it to fit a different search phrase or outreach goal.
+
 `search_profiles: true` runs the profile-search actor once (up to 25 short profiles) and returns those separately as supplemental profiles. It does not claim those people commented on a supplied post.
 
 ## Ranking
 
-With `GROQ_API_KEY` set, the app sends professional role/organization/location context (not names, profile URLs, or comment text) to the configured Groq chat-completions model. If the Groq key is missing or its request fails, a configured `GEMINI_API_KEY` is used as the fallback. Set either key to enable LLM classification. The LLM assesses professional fit against school-network outreach categories and returns a score plus evidence-based explanation; keyword presence is not the sole ranking method. If neither key is configured, a local contextual-signal heuristic is used and named as such in the results. If a configured provider fails without another configured provider to fall back to, the failure is surfaced instead of silently switching to the heuristic.
+The assignment's school-ecosystem target groups are provided as editable default ranking criteria. Users can replace them when their search phrase or outreach goal changes. With `GROQ_API_KEY` set, the app sends the supplied criteria and professional role/organization/location context (not names, profile URLs, or comment text) to the configured Groq chat-completions model. If the Groq key is missing or its request fails, a configured `GEMINI_API_KEY` is used as the fallback. The LLM assesses professional fit against the user's criteria and returns a score plus evidence-based explanation; keyword presence is not the sole ranking method. If neither key is configured, a basic term-overlap fallback compares supplied criteria with available profile context, and is labelled in results. It is not semantic and is less accurate than LLM classification. If a configured provider fails without another configured provider to fall back to, the failure is surfaced instead of silently switching to the local fallback.
 
 The ranking is a prioritization aid, not a verification of a person's background, suitability, or consent to outreach. Data is held in request memory only and is not stored by this MVP. Apply appropriate lawful basis, retention, access, and consent policies before operational use.
 

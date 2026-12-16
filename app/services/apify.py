@@ -246,7 +246,9 @@ async def run_discovery(request: DiscoveryRequest) -> DiscoveryResponse:
     ]
     candidates = _commenter_candidates(comment_items)
     contexts = [candidate["context"] for candidate in candidates]
-    rankings, ranking_method = await rank_contexts(contexts)
+    rankings, ranking_method = await rank_contexts(
+        contexts, request.ranking_criteria
+    )
 
     commenters = [
         CommenterResult(
@@ -279,7 +281,9 @@ async def run_discovery(request: DiscoveryRequest) -> DiscoveryResponse:
             )
             for profile in profiles
         ]
-        profile_rankings, _ = await rank_contexts(profile_contexts)
+        profile_rankings, _ = await rank_contexts(
+            profile_contexts, request.ranking_criteria
+        )
         supplemental_profiles = [
             ProfileResult(
                 **profile,

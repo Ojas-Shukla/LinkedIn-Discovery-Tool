@@ -5,67 +5,31 @@ from typing import Any
 
 import httpx
 
-SCHOOL_CONTEXT = (
-    "school education, K-12 schools, school networks, school leadership, school "
-    "operations, education consulting, education technology, and selling services "
-    "to schools"
-)
-
-_SIGNALS: dict[str, tuple[str, ...]] = {
-    "school leadership": (
-        "principal",
-        "headteacher",
-        "head of school",
-        "school director",
-        "school owner",
-        "trustee",
-        "school leader",
-        "school leadership",
-    ),
-    "education expertise": (
-        "education consultant",
-        "education advisor",
-        "education adviser",
-        "educator",
-        "teacher",
-        "curriculum",
-        "k-12",
-        "k12",
-        "school",
-        "schools",
-    ),
-    "school-network relationships": (
-        "school network",
-        "multiple schools",
-        "school groups",
-        "school group",
-        "education entrepreneur",
-        "edtech",
-        "education technology",
-    ),
-}
-
-
 def _normalized_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.casefold()).strip()
 
 
-def heuristic_rank(context: str) -> tuple[int, str]:
-    text = _normalized_text(context)
-    matched = [
-        label
-        for label, terms in _SIGNALS.items()
-        if any(_normalized_text(term) in text for term in terms)
-    ]
-    if not text.strip():
+def _tokens(value: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", _normalized_text(value)))
+
+
+def heuristic_rank(context: str, ranking_criteria: str) -> tuple[int, str]:
+    context_tokens = _tokens(context)
+    criteria_tokens = _tokens(ranking_criteria)
+    if not context_tokens:
         return 0, "No role or professional context was provided by the source."
-    score = min(25 + 25 * len(matched), 95)
+    matched = sorted(context_tokens & criteria_tokens)
+    if not criteria_tokens:
+        return 0, "No usable terms were found in the supplied ranking criteria."
+    score = round(100 * len(matched) / len(criteria_tokens))
     if not matched:
-        return 20, "Limited profile context is available; relevance is uncertain."
-    return score, "Professional context indicates " + ", ".join(matched) + "."
+        return 0, "No terms from the supplied criteria appeared in the available context."
+    return score, "Context overlaps with supplied criterion terms: " + ", ".join(matched) + "."
 
 
-def _ranking_messages(contexts: list[str]) -> list[dict[str, str]]:
+def _ranking_messages(
+    contexts: list[str], ranking_criteria: str
+) -> list[dict[str, str]]:
     candidates = [
         {"id": index, "professional_context": context[:1800]}
         for index, context in enumerate(contexts)
@@ -74,21 +38,21 @@ def _ranking_messages(contexts: list[str]) -> list[dict[str, str]]:
         {
             "role": "system",
             "content": (
-                "Assess professional fit for school-network outreach. Score each "
-                "person 0-100 using their professional context, not names or "
-                "keyword presence alone. Relevant contexts include school/education "
-                "consultants, current or former principals, school directors, "
-                "owners, trustees, education entrepreneurs, school-network "
-                "professionals, and people serving multiple schools. Do not infer "
-                "facts not in the supplied context. Return JSON with an array "
-                "'results'; each item has integer 'id', integer 'score', and a "
-                "brief evidence-based 'explanation'."
+                "Assess each person's professional relevance to the user-provided "
+                "ranking criteria. Use professional context and semantic fit, not "
+                "exact keyword presence alone. Do not infer facts not in the supplied "
+                "context. Return JSON with an array 'results'; each item has integer "
+                "'id', integer 'score' from 0 to 100, and a brief evidence-based "
+                "'explanation'."
             ),
         },
         {
             "role": "user",
             "content": json.dumps(
-                {"target_context": SCHOOL_CONTEXT, "candidates": candidates}
+                {
+                    "ranking_criteria": ranking_criteria,
+                    "candidates": candidates,
+                }
             ),
         },
     ]
@@ -122,13 +86,13 @@ def _parse_rankings(content: str, contexts: list[str]) -> list[tuple[int, str]]:
 
 
 async def _rank_with_groq(
-    contexts: list[str], api_key: str
+    contexts: list[str], ranking_criteria: str, api_key: str
 ) -> list[tuple[int, str]]:
     payload = {
         "model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
         "response_format": {"type": "json_object"},
         "temperature": 0,
-        "messages": _ranking_messages(contexts),
+        "messages": _ranking_messages(contexts, ranking_criteria),
     }
     async with httpx.AsyncClient(timeout=45) as client:
         response = await client.post(
@@ -145,9 +109,9 @@ async def _rank_with_groq(
 
 
 async def _rank_with_gemini(
-    contexts: list[str], api_key: str
+    contexts: list[str], ranking_criteria: str, api_key: str
 ) -> list[tuple[int, str]]:
-    messages = _ranking_messages(contexts)
+    messages = _ranking_messages(contexts, ranking_criteria)
     payload = {
         "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
         "contents": [{"role": "user", "parts": [{"text": messages[1]["content"]}]}],
@@ -168,7 +132,9 @@ async def _rank_with_gemini(
     return _parse_rankings(content, contexts)
 
 
-async def rank_contexts(contexts: list[str]) -> tuple[list[tuple[int, str]], str]:
+async def rank_contexts(
+    contexts: list[str], ranking_criteria: str
+) -> tuple[list[tuple[int, str]], str]:
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
 
@@ -182,7 +148,10 @@ async def rank_contexts(contexts: list[str]) -> tuple[list[tuple[int, str]], str
     groq_error: Exception | None = None
     if groq_key:
         try:
-            return await _rank_with_groq(contexts, groq_key), "Groq classification"
+            return (
+                await _rank_with_groq(contexts, ranking_criteria, groq_key),
+                "Groq classification",
+            )
         except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             groq_error = exc
             if not gemini_key:
@@ -190,7 +159,9 @@ async def rank_contexts(contexts: list[str]) -> tuple[list[tuple[int, str]], str
 
     if gemini_key:
         try:
-            rankings = await _rank_with_gemini(contexts, gemini_key)
+            rankings = await _rank_with_gemini(
+                contexts, ranking_criteria, gemini_key
+            )
             method = (
                 "Gemini fallback after Groq failure"
                 if groq_error
@@ -204,6 +175,6 @@ async def rank_contexts(contexts: list[str]) -> tuple[list[tuple[int, str]], str
                 ) from exc
             raise RuntimeError(f"Gemini ranking failed: {exc}") from exc
 
-    return [heuristic_rank(context) for context in contexts], (
+    return [heuristic_rank(context, ranking_criteria) for context in contexts], (
         "Contextual heuristic (set GROQ_API_KEY or GEMINI_API_KEY to enable LLM classification)"
     )

@@ -31,8 +31,12 @@ h2 { font: 700 23px Arial, sans-serif; letter-spacing: -.03em; margin-bottom: 20
 .step-tag { padding: 8px 11px; border-radius: 30px; background: #f1f5f0; color: #64736a; font-size: 11px; }
 label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
 input:not([type=checkbox]), select { width: 100%; height: 43px; border: 1px solid #dce4df; border-radius: 7px; padding: 0 12px; outline: none; color: var(--ink); background: white; font: 13px Arial, sans-serif; }
+textarea { display: block; width: 100%; max-width: 720px; min-height: 90px; border: 1px solid #dce4df; border-radius: 7px; padding: 11px 12px; outline: none; resize: vertical; color: var(--ink); background: white; font: 13px/1.5 Arial, sans-serif; }
 input:focus, select:focus { border-color: #6a9c87; box-shadow: 0 0 0 3px #e6f0ea; }
+textarea:focus { border-color: #6a9c87; box-shadow: 0 0 0 3px #e6f0ea; }
 #phrase { max-width: 520px; }
+.criteria-label { margin-top: 20px; }
+#ranking-criteria + .field-help { margin-top: 7px; }
 .posts-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 22px 0 10px; }
 .field-help { color: var(--muted); font-size: 11px; line-height: 1.6; margin: -4px 0 0; }
 .muted { color: var(--muted); font-weight: 400; }

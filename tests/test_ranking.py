@@ -4,27 +4,40 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 
-from app.models import DiscoveryRequest
+from app.models import DEFAULT_RANKING_CRITERIA, DiscoveryRequest
 from app.services.apify import _commenter_candidates
-from app.services.ranking import heuristic_rank, rank_contexts
+from app.services.ranking import (
+    _ranking_messages,
+    heuristic_rank,
+    rank_contexts,
+)
 
 
 class RankingTests(unittest.TestCase):
-    def test_context_with_school_leadership_and_consulting_scores_higher(self) -> None:
-        broad_score, _ = heuristic_rank("Account manager at a software company")
+    def test_user_criteria_control_fallback_ranking(self) -> None:
+        context = "Former principal and education consultant"
+        broad_score, _ = heuristic_rank(
+            context, "financial technology product sales"
+        )
         relevant_score, explanation = heuristic_rank(
-            "Former principal and education consultant advising school networks"
+            context, "principal education consultant"
         )
 
         self.assertGreater(relevant_score, broad_score)
-        self.assertIn("school leadership", explanation)
-        self.assertIn("education expertise", explanation)
+        self.assertIn("principal", explanation)
+        self.assertIn("consultant", explanation)
 
     def test_empty_context_is_not_presented_as_evidence(self) -> None:
-        score, explanation = heuristic_rank("")
+        score, explanation = heuristic_rank("", "principal")
 
         self.assertEqual(score, 0)
         self.assertIn("No role or professional context", explanation)
+
+    def test_llm_prompt_contains_user_criteria(self) -> None:
+        messages = _ranking_messages(["Current professional role"], "My custom criteria")
+
+        self.assertIn("My custom criteria", messages[1]["content"])
+        self.assertNotIn("school-network outreach", messages[0]["content"])
 
     def test_commenter_deduplication_preserves_each_source_post(self) -> None:
         candidates = _commenter_candidates(
@@ -55,16 +68,34 @@ class RankingTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             DiscoveryRequest(
                 phrase="K12 B2B Sales",
+                ranking_criteria="Education consulting background",
                 posts=[{"url": "https://example.com/post"}],
             )
         with self.assertRaises(ValidationError):
             DiscoveryRequest(
                 phrase="K12 B2B Sales",
+                ranking_criteria="Education consulting background",
                 posts=[
                     {"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"},
                     {"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"},
                 ],
             )
+
+    def test_request_requires_nonblank_ranking_criteria(self) -> None:
+        with self.assertRaises(ValidationError):
+            DiscoveryRequest(
+                phrase="K12 B2B Sales",
+                ranking_criteria="   ",
+                posts=[{"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"}],
+            )
+
+    def test_request_defaults_to_editable_school_workflow_criteria(self) -> None:
+        request = DiscoveryRequest(
+            phrase="K12 B2B Sales",
+            posts=[{"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"}],
+        )
+
+        self.assertEqual(request.ranking_criteria, DEFAULT_RANKING_CRITERIA)
 
 
 class LlmFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -85,7 +116,9 @@ class LlmFallbackTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=rankings),
             ) as gemini,
         ):
-            result, method = await rank_contexts(["Education consultant"])
+            result, method = await rank_contexts(
+                ["Education consultant"], "Professional advising background"
+            )
 
         self.assertEqual(result, rankings)
         self.assertEqual(method, "Gemini fallback after Groq failure")
@@ -100,11 +133,15 @@ class LlmFallbackTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             with self.assertRaisesRegex(RuntimeError, "Groq ranking failed"):
-                await rank_contexts(["School principal"])
+                await rank_contexts(
+                    ["School principal"], "Experience as a school leader"
+                )
 
     async def test_heuristic_is_used_only_when_no_llm_keys_are_configured(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            result, method = await rank_contexts(["School principal"])
+            result, method = await rank_contexts(
+                ["School principal"], "school principal"
+            )
 
         self.assertEqual(len(result), 1)
         self.assertIn("Contextual heuristic", method)

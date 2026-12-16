@@ -101,6 +101,7 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         phrase: document.querySelector("#phrase").value.trim(),
+        ranking_criteria: document.querySelector("#ranking-criteria").value.trim(),
         posts,
         max_comments_per_post: Number(document.querySelector("#max-comments").value),
         search_profiles: document.querySelector("#search-profiles").checked,
