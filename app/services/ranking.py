@@ -5,6 +5,22 @@ from typing import Any
 
 import httpx
 
+
+def _raise_provider_error(provider: str, response: httpx.Response) -> None:
+    try:
+        body = response.json()
+        detail = body.get("error", {}).get("message", "")
+    except (ValueError, AttributeError):
+        detail = ""
+    if not detail:
+        detail = response.text.strip()
+    if not detail:
+        detail = response.reason_phrase
+    raise RuntimeError(
+        f"{provider} API returned HTTP {response.status_code}: {detail[:1000]}"
+    )
+
+
 def _normalized_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.casefold()).strip()
 
@@ -100,7 +116,8 @@ async def _rank_with_groq(
             headers={"Authorization": f"Bearer {api_key}"},
             json=payload,
         )
-        response.raise_for_status()
+        if response.is_error:
+            _raise_provider_error("Groq", response)
     try:
         content = response.json()["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
@@ -117,14 +134,15 @@ async def _rank_with_gemini(
         "contents": [{"role": "user", "parts": [{"text": messages[1]["content"]}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
     }
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     async with httpx.AsyncClient(timeout=45) as client:
         response = await client.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": api_key},
             json=payload,
         )
-        response.raise_for_status()
+        if response.is_error:
+            _raise_provider_error("Gemini", response)
     try:
         content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError, TypeError) as exc:

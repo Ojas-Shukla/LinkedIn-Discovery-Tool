@@ -36,7 +36,7 @@ export APIFY_API_TOKEN="your-apify-token"
 export GROQ_API_KEY="your-groq-key"
 export GROQ_MODEL="llama-3.3-70b-versatile"
 export GEMINI_API_KEY="your-gemini-key"
-export GEMINI_MODEL="gemini-2.5-flash"
+export GEMINI_MODEL="gemini-3.5-flash-lite"
 uvicorn app.main:app --reload
 ```
 

@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from pydantic import ValidationError
 
 from app.models import DEFAULT_RANKING_CRITERIA, DiscoveryRequest
@@ -15,6 +16,7 @@ from app.services.apify import (
 )
 from app.services.ranking import (
     _ranking_messages,
+    _raise_provider_error,
     heuristic_rank,
     rank_contexts,
 )
@@ -45,6 +47,16 @@ class RankingTests(unittest.TestCase):
 
         self.assertIn("My custom criteria", messages[1]["content"])
         self.assertNotIn("school-network outreach", messages[0]["content"])
+
+    def test_provider_http_error_includes_api_error_detail(self) -> None:
+        response = httpx.Response(
+            404,
+            json={"error": {"message": "Model ID is unavailable."}},
+            request=httpx.Request("POST", "https://provider.example/generate"),
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "Model ID is unavailable"):
+            _raise_provider_error("Gemini", response)
 
     def test_commenter_deduplication_preserves_each_source_post(self) -> None:
         candidates = _commenter_candidates(
