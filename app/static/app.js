@@ -1,30 +1,6 @@
-const postList = document.querySelector("#post-list");
 const form = document.querySelector("#discovery-form");
 const resultsSection = document.querySelector("#results");
 let latestResults = null;
-
-function addPostRow() {
-  if (postList.children.length >= 5) return;
-  const row = document.createElement("div");
-  row.className = "post-row";
-  row.innerHTML = `
-    <input class="post-url" type="url" placeholder="https://www.linkedin.com/posts/..." aria-label="LinkedIn post URL" required>
-    <input class="post-author" type="text" placeholder="Post author" aria-label="Post author">
-    <input class="post-date" type="text" placeholder="Date" aria-label="Post date">
-    <input class="post-snippet-input" type="text" placeholder="Short snippet (optional)" aria-label="Post snippet">
-    <button class="remove-post" type="button" aria-label="Remove post">×</button>`;
-  row.querySelector(".remove-post").addEventListener("click", () => {
-    row.remove();
-    if (!postList.children.length) addPostRow();
-    updateAddButton();
-  });
-  postList.append(row);
-  updateAddButton();
-}
-
-function updateAddButton() {
-  document.querySelector("#add-post").disabled = postList.children.length >= 5;
-}
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -86,14 +62,8 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.querySelector("#run-button");
   const message = document.querySelector("#form-message");
-  const posts = [...postList.querySelectorAll(".post-row")].map((row) => ({
-    url: row.querySelector(".post-url").value.trim(),
-    author: row.querySelector(".post-author").value.trim(),
-    date: row.querySelector(".post-date").value.trim(),
-    snippet: row.querySelector(".post-snippet-input").value.trim(),
-  }));
   button.disabled = true;
-  button.querySelector("span").textContent = "Running actors…";
+  button.querySelector("span").textContent = "Searching posts & comments…";
   message.textContent = "";
   try {
     const response = await fetch("/api/discover", {
@@ -102,9 +72,10 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         phrase: document.querySelector("#phrase").value.trim(),
         ranking_criteria: document.querySelector("#ranking-criteria").value.trim(),
-        posts,
+        posted_limit: document.querySelector("#posted-limit").value,
         max_comments_per_post: Number(document.querySelector("#max-comments").value),
         search_profiles: document.querySelector("#search-profiles").checked,
+        actor_usage_confirmed: document.querySelector("#actor-usage-confirmed").checked,
       }),
     });
     const data = await response.json();
@@ -140,5 +111,12 @@ document.querySelector("#export-csv").addEventListener("click", () => {
   downloadFile("school-influencer-commenters.csv", lines.join("\r\n"), "text/csv;charset=utf-8");
 });
 
-document.querySelector("#add-post").addEventListener("click", addPostRow);
-addPostRow();
+function updateCostEstimate() {
+  const selectedLimit = Number(document.querySelector("#max-comments").value);
+  const maxComments = selectedLimit === 0 ? 1000 : selectedLimit;
+  const estimate = (5 * 0.002 + 5 * maxComments * 0.0015).toFixed(2);
+  document.querySelector("#cost-estimate").textContent = `$${estimate}`;
+}
+
+document.querySelector("#max-comments").addEventListener("change", updateCostEstimate);
+updateCostEstimate();

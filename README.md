@@ -4,18 +4,18 @@ A modular FastAPI MVP for finding commenters on LinkedIn posts and ranking their
 
 ## What this MVP does
 
-1. Accepts a search phrase and up to five LinkedIn post URLs.
-2. Uses `harvestapi/linkedin-post-comments` once per supplied post to collect commenter names, profile links, and available position details, preserving exact post traceability.
-3. Deduplicates commenters and preserves links from each commenter back to the supplied posts.
+1. Accepts a search phrase and discovers up to five recent LinkedIn posts automatically using `harvestapi/linkedin-post-search`.
+2. Uses `harvestapi/linkedin-post-comments` once per discovered post to collect commenter names, profile links, and available position details, preserving exact post traceability.
+3. Deduplicates commenters and preserves links from each commenter back to the discovered posts.
 4. Ranks commenter context against ranking criteria entered by the user, using Groq as the primary LLM, Gemini as a fallback, or an explicitly labelled local text-overlap fallback when neither is configured.
-5. Optionally runs `harvestapi/linkedin-profile-search` for phrase-matched profiles. These are supplemental search results, not commenters from the supplied posts.
+5. Optionally runs `harvestapi/linkedin-profile-search` for phrase-matched profiles. These are supplemental search results, not commenters on the discovered posts.
 6. Exports commenter rows to CSV or all results (including post metadata) to JSON.
 
 ## Important discovery limitation
 
-The two specified actors do **not** discover LinkedIn posts by phrase. The profile-search actor searches people, and the post-comments actor accepts known post URLs. Therefore this app does not invent or claim to discover five recent posts: supply up to five post URLs found through an authorized source. Post author, date, and snippet are optional user-entered metadata. A production post-discovery stage requires an authorized provider/API or manually supplied URLs.
+The two originally specified actors do not discover posts by phrase. To support automatic discovery, this MVP also uses HarvestAPI's `harvestapi/linkedin-post-search` actor, which accepts `searchQueries`, supports date sorting and recency filters, and returns post URLs and metadata. The app searches by the entered phrase and uses up to five results; actual result count depends on provider availability and may be fewer.
 
-Use only data and access methods you are authorized to use. Do not bypass authentication, access controls, CAPTCHA, or rate limits. Actor availability and access do not themselves establish authorization for a particular use. Apify actor usage may incur charges; review each actor's current pricing and your account limits before running. The comments actor is invoked once per supplied URL to maintain unambiguous post-to-commenter mapping.
+Use only data and access methods you are authorized to use. Do not bypass authentication, access controls, CAPTCHA, or rate limits. Actor availability, “no cookies” claims, and access through Apify do not themselves establish authorization for a particular use; verify the provider's terms and your applicable obligations. Apify actor usage may incur charges. The UI shows an approximate result-based estimate, links current pricing, and requires confirmation before a run. Comments are fetched once per discovered post to preserve traceability.
 
 ## Local setup
 
@@ -40,7 +40,7 @@ export GEMINI_MODEL="gemini-2.5-flash"
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. API docs are available at http://127.0.0.1:8000/docs. Enter the phrase and one or more authorized post URLs; author, date, and snippet are optional. The profile search actor is optional because it is a separate paid run. The server does not persist results.
+Open http://127.0.0.1:8000. API docs are available at http://127.0.0.1:8000/docs. Enter the phrase, choose the post recency window, review the usage estimate, and confirm authorized use before starting the automatic search. Phrase-based profile search is optional and is a separate paid run. The server does not persist results.
 
 ## API
 
@@ -49,22 +49,17 @@ Open http://127.0.0.1:8000. API docs are available at http://127.0.0.1:8000/docs
 ```json
 {
   "phrase": "K12 B2B Sales",
-  "posts": [
-    {
-      "url": "https://www.linkedin.com/feed/update/urn:li:activity:1234567890/",
-      "author": "Optional author",
-      "date": "Optional date",
-      "snippet": "Optional user-supplied snippet"
-    }
-  ],
+  "ranking_criteria": "School and education consultants or advisors; ...",
+  "posted_limit": "month",
   "max_comments_per_post": 100,
-  "search_profiles": false
+  "search_profiles": false,
+  "actor_usage_confirmed": true
 }
 ```
 
-`ranking_criteria` is optional and defaults to the assignment's school-ecosystem target groups. The UI pre-fills this same editable value; change it to fit a different search phrase or outreach goal.
+The backend searches for posts based on `phrase`; `posted_limit` can be `week`, `month`, or `3months`. Set `max_comments_per_post` to `0` to request all available comments (the actor documents an upper limit of 100 pages / about 1,000 root comments per post); actual availability depends on the actor. `ranking_criteria` defaults to the assignment's school-ecosystem target groups. `actor_usage_confirmed` must be `true` to acknowledge that current pricing was reviewed and only authorized data/access will be used.
 
-`search_profiles: true` runs the profile-search actor once (up to 25 short profiles) and returns those separately as supplemental profiles. It does not claim those people commented on a supplied post.
+`search_profiles: true` runs the profile-search actor once (up to 25 short profiles) and returns those separately as supplemental profiles. It does not claim those people commented on a discovered post.
 
 ## Ranking
 

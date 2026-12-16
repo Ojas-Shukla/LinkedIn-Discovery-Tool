@@ -16,7 +16,7 @@
       <section class="hero">
         <p class="eyebrow">SCHOOL NETWORK INTELLIGENCE</p>
         <h1>Find the people shaping<br><em>school education.</em></h1>
-        <p class="intro">Start with a topic and authorized LinkedIn post URLs. We’ll gather commenters, connect them to posts, and rank professional relevance.</p>
+        <p class="intro">Enter a topic to find recent LinkedIn posts automatically. We’ll gather commenters, connect them to posts, and rank professional relevance.</p>
       </section>
 
       <section class="panel">
@@ -25,7 +25,7 @@
             <p class="eyebrow">01 / SET UP YOUR SEARCH</p>
             <h2>Discovery inputs</h2>
           </div>
-          <span class="step-tag">Phrase → comments → ranked people</span>
+          <span class="step-tag">Phrase → post search → ranked people</span>
         </div>
         <form id="discovery-form">
           <label for="phrase">Search phrase</label>
@@ -35,25 +35,29 @@
           <textarea id="ranking-criteria" name="ranking_criteria" minlength="3" maxlength="2000" rows="4" required>School and education consultants or advisors; current or former principals, school directors, school owners, or trustees; education entrepreneurs and school-network professionals; professionals who work with multiple schools; and people with relationships with school decision-makers.</textarea>
           <p class="field-help">Default criteria match the school-discovery workflow. Edit them to suit your phrase or outreach needs.</p>
 
-          <div class="posts-head">
-            <div>
-              <label>LinkedIn posts <span class="muted">(up to 5)</span></label>
-              <p class="field-help">Add post URLs from an authorized source. Author, date and snippet are optional and must be supplied by you.</p>
-            </div>
-            <button type="button" class="button secondary small" id="add-post">+ Add post</button>
-          </div>
-          <div id="post-list"></div>
           <div class="options">
+            <label class="inline-label" for="posted-limit">Post recency</label>
+            <select id="posted-limit">
+              <option value="week">Past week</option>
+              <option value="month" selected>Past month</option>
+              <option value="3months">Past 3 months</option>
+            </select>
             <label class="inline-label" for="max-comments">Comments per post</label>
             <select id="max-comments">
               <option value="50">Up to 50</option>
               <option value="100" selected>Up to 100</option>
               <option value="250">Up to 250</option>
               <option value="500">Up to 500</option>
+              <option value="1000">Up to 1,000</option>
+              <option value="0">All available (actor limit)</option>
             </select>
             <label class="check-option"><input id="search-profiles" type="checkbox"> Also search profiles by phrase <span>(separate, paid actor run)</span></label>
           </div>
-          <div class="notice-inline"><strong>Before running:</strong> Apify actors may incur usage charges. Post search is not included; use only data and post URLs you are authorized to access.</div>
+          <div class="notice-inline">
+            <strong>Apify usage:</strong> Each run searches up to five posts, then extracts comments. Public starting rates are about $0.002/post and $1.50/1,000 comments; at five posts and 100 comments each, the result-based estimate is about <strong id="cost-estimate">$0.76</strong>. Choosing all available comments estimates against the actor's 1,000-comment-per-post limit. Actor-start/search charges, plan pricing, or optional profile search may change the total.
+            Review current <a href="https://apify.com/harvestapi/linkedin-post-search" target="_blank" rel="noopener noreferrer">post-search pricing</a> and <a href="https://apify.com/harvestapi/linkedin-post-comments" target="_blank" rel="noopener noreferrer">comment-search pricing</a>. Use only data and access methods you are authorized to use.
+          </div>
+          <label class="consent-option"><input id="actor-usage-confirmed" type="checkbox" required> I reviewed the actor pricing and will only use authorized data and access methods.</label>
           <div class="form-actions">
             <button class="button primary" id="run-button" type="submit"><span>Run discovery</span><b>→</b></button>
             <span id="form-message" role="status"></span>
@@ -86,7 +90,7 @@
             <div id="supplemental-area" class="supplemental hidden">
               <div class="list-heading"><h3>Phrase profile search</h3><span id="profile-count" class="count"></span></div>
               <div id="profiles" class="cards"></div>
-              <p class="field-help">These are separate search matches, not commenters on the supplied posts.</p>
+              <p class="field-help">These are separate search matches, not commenters on the discovered posts.</p>
             </div>
           </div>
         </div>

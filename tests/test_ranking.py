@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -5,7 +6,13 @@ from unittest.mock import AsyncMock, patch
 from pydantic import ValidationError
 
 from app.models import DEFAULT_RANKING_CRITERIA, DiscoveryRequest
-from app.services.apify import _commenter_candidates
+from app.services.apify import (
+    COMMENTS_ACTOR,
+    POST_SEARCH_ACTOR,
+    _commenter_candidates,
+    _post_results,
+    run_discovery,
+)
 from app.services.ranking import (
     _ranking_messages,
     heuristic_rank,
@@ -64,38 +71,100 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(len(candidates), 1)
         self.assertEqual(len(candidates[0]["post_urls"]), 2)
 
-    def test_request_rejects_non_linkedin_and_duplicate_post_urls(self) -> None:
-        with self.assertRaises(ValidationError):
-            DiscoveryRequest(
-                phrase="K12 B2B Sales",
-                ranking_criteria="Education consulting background",
-                posts=[{"url": "https://example.com/post"}],
-            )
-        with self.assertRaises(ValidationError):
-            DiscoveryRequest(
-                phrase="K12 B2B Sales",
-                ranking_criteria="Education consulting background",
-                posts=[
-                    {"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"},
-                    {"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"},
-                ],
-            )
-
     def test_request_requires_nonblank_ranking_criteria(self) -> None:
         with self.assertRaises(ValidationError):
             DiscoveryRequest(
                 phrase="K12 B2B Sales",
                 ranking_criteria="   ",
-                posts=[{"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"}],
+                actor_usage_confirmed=True,
             )
 
     def test_request_defaults_to_editable_school_workflow_criteria(self) -> None:
         request = DiscoveryRequest(
             phrase="K12 B2B Sales",
-            posts=[{"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"}],
+            actor_usage_confirmed=True,
         )
 
         self.assertEqual(request.ranking_criteria, DEFAULT_RANKING_CRITERIA)
+
+    def test_request_requires_actor_usage_confirmation(self) -> None:
+        with self.assertRaises(ValidationError):
+            DiscoveryRequest(phrase="K12 B2B Sales")
+
+    def test_post_search_results_are_deduplicated_and_validated(self) -> None:
+        results = _post_results(
+            [
+                {
+                    "linkedinUrl": "https://www.linkedin.com/posts/example-post-1",
+                    "content": "Relevant post content",
+                    "author": {"name": "Post Author"},
+                    "postedAt": {"date": "2026-12-01"},
+                },
+                {
+                    "linkedinUrl": "https://www.linkedin.com/posts/example-post-1",
+                    "content": "Duplicate post",
+                },
+                {"linkedinUrl": "https://example.com/not-linkedin"},
+            ]
+        )
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].author, "Post Author")
+        self.assertEqual(results[0].date, "2026-12-01")
+        self.assertEqual(results[0].snippet, "Relevant post content")
+
+    def test_phrase_discovery_feeds_found_urls_to_comment_extraction(self) -> None:
+        discovered_url = "https://www.linkedin.com/posts/example-post-1"
+
+        async def fake_actor(actor_id: str, actor_input: dict) -> list[dict]:
+            if actor_id == POST_SEARCH_ACTOR:
+                return [
+                    {
+                        "linkedinUrl": discovered_url,
+                        "content": "Post about school services",
+                        "author": {"name": "Post Author"},
+                        "postedAt": {"date": "2026-12-01"},
+                    }
+                ]
+            if actor_id == COMMENTS_ACTOR:
+                return [
+                    {
+                        "actor": {
+                            "name": "Commenter",
+                            "linkedinUrl": "https://www.linkedin.com/in/commenter/",
+                            "position": "School consultant",
+                        }
+                    }
+                ]
+            raise AssertionError(f"Unexpected actor: {actor_id}")
+
+        with (
+            patch("app.services.apify._run_actor", new=AsyncMock(side_effect=fake_actor)) as actor,
+            patch(
+                "app.services.apify.rank_contexts",
+                new=AsyncMock(return_value=([(75, "Relevant role.")], "Groq classification")),
+            ),
+        ):
+            result = asyncio.run(
+                run_discovery(
+                    DiscoveryRequest(
+                        phrase="K12 B2B Sales",
+                        actor_usage_confirmed=True,
+                    )
+                )
+            )
+
+        self.assertEqual(result.posts[0].url, discovered_url)
+        self.assertEqual(result.posts[0].author, "Post Author")
+        self.assertEqual(result.commenters[0].post_urls, [discovered_url])
+        self.assertEqual(actor.await_args_list[0].args[0], POST_SEARCH_ACTOR)
+        self.assertEqual(
+            actor.await_args_list[0].args[1]["searchQueries"], ["K12 B2B Sales"]
+        )
+        self.assertEqual(actor.await_args_list[1].args[0], COMMENTS_ACTOR)
+        self.assertEqual(
+            actor.await_args_list[1].args[1]["posts"], [discovered_url]
+        )
 
 
 class LlmFallbackTests(unittest.IsolatedAsyncioTestCase):

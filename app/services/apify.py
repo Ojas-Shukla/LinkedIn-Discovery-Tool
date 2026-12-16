@@ -16,6 +16,7 @@ from app.models import (
 from app.services.ranking import rank_contexts
 
 APIFY_API = "https://api.apify.com/v2"
+POST_SEARCH_ACTOR = "harvestapi~linkedin-post-search"
 COMMENTS_ACTOR = "harvestapi~linkedin-post-comments"
 PROFILE_SEARCH_ACTOR = "harvestapi~linkedin-profile-search"
 
@@ -35,13 +36,51 @@ def _actor_data(item: dict[str, Any]) -> dict[str, Any]:
     return actor if isinstance(actor, dict) else {}
 
 
+def _is_linkedin_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname in {"linkedin.com", "www.linkedin.com"}
+    )
+
+
 def _profile_url(item: dict[str, Any]) -> str:
     actor = _actor_data(item)
     value = _clean(actor.get("linkedinUrl") or item.get("linkedinUrl") or item.get("url"))
-    parsed = urlparse(value)
-    if parsed.scheme != "https" or parsed.hostname not in {"linkedin.com", "www.linkedin.com"}:
+    if not _is_linkedin_url(value):
         return ""
     return value
+
+
+def _post_results(items: list[dict[str, Any]]) -> list[PostResult]:
+    posts: list[PostResult] = []
+    seen_urls: set[str] = set()
+    for item in items:
+        url = _clean(item.get("linkedinUrl") or item.get("url"))
+        if not _is_linkedin_url(url) or url in seen_urls:
+            continue
+        seen_urls.add(url)
+        author = item.get("author")
+        author_name = (
+            _clean(author.get("name"))
+            if isinstance(author, dict)
+            else _clean(author)
+        )
+        posted_at = item.get("postedAt")
+        date = (
+            _clean(posted_at.get("date") or posted_at.get("postedAgoText"))
+            if isinstance(posted_at, dict)
+            else _clean(posted_at)
+        )
+        posts.append(
+            PostResult(
+                url=url,
+                author=author_name,
+                date=date,
+                snippet=_clean(item.get("content"))[:500],
+            )
+        )
+    return posts
 
 
 def _profile_identity(url: str, name: str) -> str:
@@ -206,13 +245,26 @@ def _profile_candidates(items: list[dict[str, Any]]) -> list[dict[str, str]]:
 
 
 async def run_discovery(request: DiscoveryRequest) -> DiscoveryResponse:
-    urls = [str(post.url) for post in request.posts]
-    posts_by_url = {
-        url: PostResult(
-            url=url, author=post.author, date=post.date, snippet=post.snippet
+    post_items = await _run_actor(
+        POST_SEARCH_ACTOR,
+        {
+            "searchQueries": [request.phrase],
+            "maxPosts": 5,
+            "postedLimit": request.posted_limit,
+            "sortBy": "date",
+            "scrapeComments": False,
+            "scrapeReactions": False,
+        },
+    )
+    posts = _post_results(post_items)[:5]
+    if not posts:
+        raise ApifyError(
+            "The post-search actor returned no LinkedIn posts for this phrase and date range. Try a broader phrase or recency window.",
+            404,
         )
-        for url, post in zip(urls, request.posts)
-    }
+    posts_by_url = {post.url: post for post in posts}
+    urls = list(posts_by_url)
+
     actor_input: dict[str, Any] = {
         "maxItems": request.max_comments_per_post,
         "scrapeReplies": False,
@@ -300,10 +352,10 @@ async def run_discovery(request: DiscoveryRequest) -> DiscoveryResponse:
         post.commenter_count = sum(post.url in person.post_urls for person in commenters)
 
     notice = (
-        "Post search is not provided by the selected actors. Supply up to five "
-        "LinkedIn post URLs found through an authorized source; post author, date, "
-        "and snippet are user-supplied metadata. Commenter details come from the "
-        "LinkedIn post-comments actor. Only publicly accessible data should be used."
+        f"Posts were searched automatically using the supplied phrase; "
+        f"{len(posts)} post(s) were returned within the selected recency window. "
+        "Post and commenter data come from HarvestAPI Apify actors. Use only data "
+        "and access methods you are authorized to use."
     )
     return DiscoveryResponse(
         phrase=request.phrase,

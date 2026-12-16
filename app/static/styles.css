@@ -50,6 +50,9 @@ textarea:focus { border-color: #6a9c87; box-shadow: 0 0 0 3px #e6f0ea; }
 .check-option { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11px; font-weight: 600; }
 .check-option input { accent-color: var(--green); }
 .check-option span { color: var(--muted); font-weight: 400; }
+.consent-option { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 0; color: #53665d; font-size: 11px; line-height: 1.5; font-weight: 500; }
+.consent-option input { flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--green); }
+.notice-inline a { color: var(--green); }
 .notice-inline { color: #68766f; background: #f5f7f2; border-left: 3px solid #a6c4ac; padding: 10px 13px; font-size: 11px; line-height: 1.6; margin-top: 17px; }
 .notice-inline strong { color: #3d574a; }
 .form-actions { display: flex; align-items: center; gap: 14px; margin-top: 20px; }

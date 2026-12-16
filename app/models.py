@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 DEFAULT_RANKING_CRITERIA = (
@@ -8,21 +10,6 @@ DEFAULT_RANKING_CRITERIA = (
 )
 
 
-def _linkedin_url(value: HttpUrl) -> HttpUrl:
-    if value.scheme != "https" or value.host not in {"linkedin.com", "www.linkedin.com"}:
-        raise ValueError("Only linkedin.com post and profile URLs are accepted.")
-    return value
-
-
-class PostInput(BaseModel):
-    url: HttpUrl
-    author: str = Field(default="", max_length=200)
-    date: str = Field(default="", max_length=80)
-    snippet: str = Field(default="", max_length=500)
-
-    _validate_url = field_validator("url")(_linkedin_url)
-
-
 class DiscoveryRequest(BaseModel):
     phrase: str = Field(min_length=2, max_length=200)
     ranking_criteria: str = Field(
@@ -30,9 +17,10 @@ class DiscoveryRequest(BaseModel):
         min_length=3,
         max_length=2000,
     )
-    posts: list[PostInput] = Field(min_length=1, max_length=5)
-    max_comments_per_post: int = Field(default=100, ge=1, le=1000)
+    posted_limit: Literal["week", "month", "3months"] = "month"
+    max_comments_per_post: int = Field(default=100, ge=0, le=1000)
     search_profiles: bool = False
+    actor_usage_confirmed: bool
 
     @field_validator("ranking_criteria")
     @classmethod
@@ -42,13 +30,12 @@ class DiscoveryRequest(BaseModel):
             raise ValueError("Provide the criteria to use when ranking profiles.")
         return value
 
-    @field_validator("posts")
+    @field_validator("actor_usage_confirmed")
     @classmethod
-    def unique_post_urls(cls, posts: list[PostInput]) -> list[PostInput]:
-        urls = [str(post.url) for post in posts]
-        if len(urls) != len(set(urls)):
-            raise ValueError("Post URLs must be unique.")
-        return posts
+    def require_actor_usage_confirmation(cls, confirmed: bool) -> bool:
+        if not confirmed:
+            raise ValueError("Confirm actor pricing and authorized use before running.")
+        return confirmed
 
 
 class PostResult(BaseModel):
